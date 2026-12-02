@@ -2,8 +2,12 @@ use crate::comp_ui::CompUI;
 use crate::visual_grid::TileCoordinate;
 use rand::distr::{Distribution, Uniform};
 use std::collections::VecDeque;
-use windows::{core::Result, Graphics::SizeInt32, UI::Composition::ContainerVisual};
-use windows_numerics::Vector2;
+use windows_composition::{ContainerVisual, Vector2};
+
+pub struct GridSize {
+    pub width: i32,
+    pub height: i32,
+}
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
 pub enum MineState {
@@ -74,24 +78,24 @@ pub struct Minesweeper {
 }
 
 impl Minesweeper {
-    pub fn new(parent_visual: &ContainerVisual, parent_size: &Vector2) -> Result<Self> {
-        let game_board_size_in_tiles = SizeInt32 {
-            Width: 16,
-            Height: 16,
+    pub fn new(parent_visual: &ContainerVisual, parent_size: &Vector2) -> Self {
+        let game_board_size_in_tiles = GridSize {
+            width: 16,
+            height: 16,
         };
-        let ui = CompUI::new(parent_visual, parent_size, &game_board_size_in_tiles)?;
+        let ui = CompUI::new(parent_visual, parent_size, &game_board_size_in_tiles);
 
         let tile_count =
-            (game_board_size_in_tiles.Width * game_board_size_in_tiles.Height) as usize;
+            (game_board_size_in_tiles.width * game_board_size_in_tiles.height) as usize;
 
         let mut result = Self {
             ui,
 
-            game_board_width: game_board_size_in_tiles.Width,
-            game_board_height: game_board_size_in_tiles.Height,
+            game_board_width: game_board_size_in_tiles.width,
+            game_board_height: game_board_size_in_tiles.height,
             index_helper: IndexHelper::new(
-                game_board_size_in_tiles.Width,
-                game_board_size_in_tiles.Height,
+                game_board_size_in_tiles.width,
+                game_board_size_in_tiles.height,
             ),
 
             mine_states: vec![MineState::Empty; tile_count], // create vec of size tile_count filled with MineState::Empty
@@ -105,21 +109,21 @@ impl Minesweeper {
         };
 
         result.new_game(
-            game_board_size_in_tiles.Width,
-            game_board_size_in_tiles.Height,
+            game_board_size_in_tiles.width,
+            game_board_size_in_tiles.height,
             40,
-        )?;
-        result.on_parent_size_changed(parent_size)?;
+        );
+        result.on_parent_size_changed(parent_size);
 
-        Ok(result)
+        result
     }
 
-    pub fn on_pointer_moved(&mut self, point: &Vector2) -> Result<()> {
+    pub fn on_pointer_moved(&mut self, point: &Vector2) {
         if self.game_over || self.ui.is_animation_playing() {
-            return Ok(());
+            return;
         }
 
-        let selected_tile = if let Some(tile) = self.ui.hit_test(point)? {
+        let selected_tile = if let Some(tile) = self.ui.hit_test(point) {
             self.last_tile = Some(tile);
             if self.mine_states[self.index_helper.compute_index(tile.x, tile.y)]
                 != MineState::Revealed
@@ -132,17 +136,14 @@ impl Minesweeper {
             self.last_tile = None;
             None
         };
-        self.ui.select_tile(selected_tile)?;
-
-        Ok(())
+        self.ui.select_tile(selected_tile);
     }
 
-    pub fn on_parent_size_changed(&mut self, new_size: &Vector2) -> Result<()> {
-        self.ui.resize(new_size)?;
-        Ok(())
+    pub fn on_parent_size_changed(&mut self, new_size: &Vector2) {
+        self.ui.resize(new_size);
     }
 
-    pub fn on_pointer_pressed(&mut self, is_right_button: bool, is_eraser: bool) -> Result<()> {
+    pub fn on_pointer_pressed(&mut self, is_right_button: bool, is_eraser: bool) {
         // TODO: Switch the condition back once we can subscribe to events.
         //if self.game_over && !self.ui.is_animation_playing() {
         if self.game_over {
@@ -150,7 +151,7 @@ impl Minesweeper {
                 self.game_board_width,
                 self.game_board_height,
                 self.num_mines,
-            )?;
+            );
         }
 
         let current_selection = self.ui.current_selected_tile();
@@ -163,21 +164,21 @@ impl Minesweeper {
                 if is_right_button || is_eraser {
                     let state = self.mine_states[index].cycle();
                     self.mine_states[index] = state;
-                    self.ui.update_tile_with_state(&current_selection, state)?;
+                    self.ui.update_tile_with_state(&current_selection, state);
                 } else if self.mine_states[index] == MineState::Empty {
-                    if self.sweep(current_selection.x, current_selection.y)? {
+                    if self.sweep(current_selection.x, current_selection.y) {
                         // We hit a mine! Setup and play an animation while locking any input.
                         let hit_x = current_selection.x;
                         let hit_y = current_selection.y;
 
                         // First, hide the selection visual and reset the selection
-                        self.ui.select_tile(None)?;
+                        self.ui.select_tile(None);
 
-                        self.play_animation_on_all_mines(hit_x, hit_y)?;
+                        self.play_animation_on_all_mines(hit_x, hit_y);
 
                         self.game_over = true;
                     } else if self.check_if_won() {
-                        self.ui.select_tile(None)?;
+                        self.ui.select_tile(None);
                         // TODO: Play a win animation
                         self.game_over = true;
                     }
@@ -186,19 +187,18 @@ impl Minesweeper {
         } else {
             if is_right_button || is_eraser {
                 // Do nothing on right click or eraser mode
-                return Ok(());
+                return;
             }
-            self.check_and_clear_satisfied()?;
+            self.check_and_clear_satisfied();
         }
-        Ok(())
     }
 
-    pub fn check_and_clear_satisfied(&mut self) -> Result<()> {
+    pub fn check_and_clear_satisfied(&mut self) {
         // OK, we're outside of the unrevealed/flagged/etc tiles, but we SHOULD be at last_tile
 
         if self.last_tile.is_none() {
             // If OOB, do nothing
-            return Ok(());
+            return;
         }
 
         let cur_tile = self
@@ -209,7 +209,7 @@ impl Minesweeper {
         let index = self.index_helper.compute_index(cur_tile.x, cur_tile.y);
         if self.neighbor_counts[index] < 1 || self.mine_states[index] != MineState::Revealed {
             // No neighbors, or not revealed, do nothing!
-            return Ok(());
+            return;
         }
 
         // Make a vector of coordinates to query based on current coordinate
@@ -243,7 +243,7 @@ impl Minesweeper {
         }
         if flag_count != self.neighbor_counts[index] {
             // Too many or not enough flags
-            return Ok(());
+            return;
         }
 
         // OK, go through the query_vec and try and reveal all of them with sweep if they're not flagged
@@ -257,7 +257,7 @@ impl Minesweeper {
                 // Already revealed, so don't click
                 continue;
             }
-            if self.sweep(query_coord.0, query_coord.1)? {
+            if self.sweep(query_coord.0, query_coord.1) {
                 hit_coordinate = Some(TileCoordinate {
                     x: query_coord.0,
                     y: query_coord.1,
@@ -272,29 +272,27 @@ impl Minesweeper {
             let hit_y = cur_coordinate.y;
 
             // First, hide the selection visual and reset the selection
-            self.ui.select_tile(None)?;
+            self.ui.select_tile(None);
 
-            self.play_animation_on_all_mines(hit_x, hit_y)?;
+            self.play_animation_on_all_mines(hit_x, hit_y);
 
             self.game_over = true;
         } else if self.check_if_won() {
-            self.ui.select_tile(None)?;
+            self.ui.select_tile(None);
             // TODO: Play a win animation
             self.game_over = true;
         }
-
-        Ok(())
     }
 
-    fn new_game(&mut self, board_width: i32, board_height: i32, mines: i32) -> Result<()> {
+    fn new_game(&mut self, board_width: i32, board_height: i32, mines: i32) {
         self.game_board_width = board_width;
         self.game_board_height = board_height;
         self.index_helper = IndexHelper::new(board_width, board_height);
 
-        self.ui.reset(&SizeInt32 {
-            Width: board_width,
-            Height: board_height,
-        })?;
+        self.ui.reset(&GridSize {
+            width: board_width,
+            height: board_height,
+        });
 
         for mine_state in self.mine_states.iter_mut() {
             *mine_state = MineState::Empty
@@ -304,11 +302,9 @@ impl Minesweeper {
         self.mine_generation_state = MineGenerationState::Deferred;
         self.num_mines = mines;
         self.last_tile = None;
-
-        Ok(())
     }
 
-    fn sweep(&mut self, x: i32, y: i32) -> Result<bool> {
+    fn sweep(&mut self, x: i32, y: i32) -> bool {
         if self.mine_generation_state == MineGenerationState::Deferred {
             // We don't want the first thing that the user clicks to be a mine.
             // Generate mines but avoid putting it where the user clicked.
@@ -319,7 +315,7 @@ impl Minesweeper {
         let mut hit_mine = false;
         let mut sweeps: VecDeque<usize> = VecDeque::new();
         sweeps.push_back(self.index_helper.compute_index(x, y));
-        self.reveal(*sweeps.front().unwrap())?;
+        self.reveal(*sweeps.front().unwrap());
 
         while !sweeps.is_empty() {
             let index = *sweeps.front().unwrap();
@@ -333,38 +329,36 @@ impl Minesweeper {
             }
 
             if self.neighbor_counts[index] == 0 {
-                self.push_if_unmarked(&mut sweeps, current_x - 1, current_y - 1)?;
-                self.push_if_unmarked(&mut sweeps, current_x, current_y - 1)?;
-                self.push_if_unmarked(&mut sweeps, current_x + 1, current_y - 1)?;
-                self.push_if_unmarked(&mut sweeps, current_x + 1, current_y)?;
-                self.push_if_unmarked(&mut sweeps, current_x + 1, current_y + 1)?;
-                self.push_if_unmarked(&mut sweeps, current_x, current_y + 1)?;
-                self.push_if_unmarked(&mut sweeps, current_x - 1, current_y + 1)?;
-                self.push_if_unmarked(&mut sweeps, current_x - 1, current_y)?;
+                self.push_if_unmarked(&mut sweeps, current_x - 1, current_y - 1);
+                self.push_if_unmarked(&mut sweeps, current_x, current_y - 1);
+                self.push_if_unmarked(&mut sweeps, current_x + 1, current_y - 1);
+                self.push_if_unmarked(&mut sweeps, current_x + 1, current_y);
+                self.push_if_unmarked(&mut sweeps, current_x + 1, current_y + 1);
+                self.push_if_unmarked(&mut sweeps, current_x, current_y + 1);
+                self.push_if_unmarked(&mut sweeps, current_x - 1, current_y + 1);
+                self.push_if_unmarked(&mut sweeps, current_x - 1, current_y);
             }
 
             sweeps.pop_front().unwrap();
         }
 
-        Ok(hit_mine)
+        hit_mine
     }
 
-    fn reveal(&mut self, index: usize) -> Result<()> {
+    fn reveal(&mut self, index: usize) {
         let tile_coordinate = TileCoordinate {
             x: self.index_helper.compute_x_from_index(index),
             y: self.index_helper.compute_y_from_index(index),
         };
 
         if self.mines[index] {
-            self.ui.update_tile_as_mine(&tile_coordinate)?;
+            self.ui.update_tile_as_mine(&tile_coordinate);
         } else {
             let count = self.neighbor_counts[index];
-            self.ui
-                .update_tile_with_mine_count(&tile_coordinate, count)?;
+            self.ui.update_tile_with_mine_count(&tile_coordinate, count);
         }
 
         self.mine_states[index] = MineState::Revealed;
-        Ok(())
     }
 
     fn is_in_bounds_and_unmarked(&self, x: i32, y: i32) -> bool {
@@ -372,14 +366,12 @@ impl Minesweeper {
         self.index_helper.is_in_bounds(x, y) && self.mine_states[index] == MineState::Empty
     }
 
-    fn push_if_unmarked(&mut self, sweeps: &mut VecDeque<usize>, x: i32, y: i32) -> Result<()> {
+    fn push_if_unmarked(&mut self, sweeps: &mut VecDeque<usize>, x: i32, y: i32) {
         if self.is_in_bounds_and_unmarked(x, y) {
             let index = self.index_helper.compute_index(x, y);
-            self.reveal(index)?;
+            self.reveal(index);
             sweeps.push_back(index);
         }
-
-        Ok(())
     }
 
     fn generate_mines(&mut self, num_mines: i32, exclude_x: i32, exclude_y: i32) {
@@ -416,8 +408,7 @@ impl Minesweeper {
                 // DEBUG
                 if cfg!(feature = "show-mines") {
                     self.ui
-                        .update_tile_with_state(&TileCoordinate { x, y }, MineState::Question)
-                        .unwrap();
+                        .update_tile_with_state(&TileCoordinate { x, y }, MineState::Question);
                 }
             } else {
                 let count = self.get_surrounding_mine_count(x, y);
@@ -486,7 +477,7 @@ impl Minesweeper {
         }
     }
 
-    fn play_animation_on_all_mines(&mut self, center_x: i32, center_y: i32) -> Result<()> {
+    fn play_animation_on_all_mines(&mut self, center_x: i32, center_y: i32) {
         // Build a queue that contains the indices of the mines in a spiral starting from the clicked mine.
         let mut mine_indices: VecDeque<usize> = VecDeque::new();
         let mut mines_per_ring: VecDeque<i32> = VecDeque::new();
@@ -557,9 +548,7 @@ impl Minesweeper {
         }
 
         // Iterate and animate each mine
-        self.ui.play_mine_animations(mine_indices, mines_per_ring)?;
-
-        Ok(())
+        self.ui.play_mine_animations(mine_indices, mines_per_ring);
     }
 
     fn check_if_won(&self) -> bool {

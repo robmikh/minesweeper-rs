@@ -5,20 +5,14 @@ authors = ["Robert Mikhayelyan <rob.mikh@outlook.com>"]
 edition = "2021"
 
 [dependencies]
-rand = "0.9"
-windows-numerics = "0.3"
+rand = "0.10"
+windows-composition = "0.101"
+windows-window = "0.101"
 
-[dependencies.windows]
-version = "0.62.2"
-features = [
-    "Graphics",
-    "System",
-    "UI_Composition_Desktop",
-    "Win32_Graphics_Gdi",
-    "Win32_System_LibraryLoader",
-    "Win32_System_WinRT_Composition",
-    "Win32_UI_WindowsAndMessaging",
-]
+[profile.release]
+codegen-units = 1
+lto = true
+panic = "abort"
 
 [features]
 show-mines = []

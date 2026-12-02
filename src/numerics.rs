@@ -1,4 +1,4 @@
-use windows_numerics::{Vector2, Vector3};
+use windows_composition::{Vector2, Vector3};
 
 pub trait FromVector2 {
     type Output;
@@ -8,6 +8,6 @@ pub trait FromVector2 {
 impl FromVector2 for Vector3 {
     type Output = Self;
     fn from_vector2(value: Vector2, z: f32) -> Self {
-        Vector3::new(value.X, value.Y, z)
+        Vector3::new(value.x, value.y, z)
     }
 }
